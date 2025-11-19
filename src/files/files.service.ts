@@ -1,26 +1,30 @@
 import { Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
 import { CreateFileDto } from './dto/create-file.dto';
-import { UpdateFileDto } from './dto/update-file.dto';
+import { FileDoc, FileItem } from './schema/file.schema';
 
 @Injectable()
 export class FilesService {
-  create(createFileDto: CreateFileDto) {
-    return 'This action adds a new file';
+  constructor(@InjectModel(FileItem.name) private fileModel: Model<FileDoc>) {}
+
+  create(createFileDto: CreateFileDto, imageUrl: string): Promise<FileItem> {
+    const newDoc = new this.fileModel({
+      ...createFileDto,
+      imageUrl: imageUrl,
+    });
+    return newDoc.save();
   }
 
-  findAll() {
-    return `This action returns all files`;
+  findAll(): Promise<FileItem[]> {
+    return this.fileModel.find().exec();
   }
 
-  findOne(id: number) {
-    return `This action returns a #${id} file`;
-  }
-
-  update(id: number, updateFileDto: UpdateFileDto) {
-    return `This action updates a #${id} file`;
+  findOne(id: number): Promise<FileItem | null> {
+    return this.fileModel.findById(id).exec();
   }
 
   remove(id: number) {
-    return `This action removes a #${id} file`;
+    return this.fileModel.findByIdAndDelete(id).exec();
   }
 }

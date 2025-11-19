@@ -5,5 +5,5 @@ export class CreateFileDto {
   title: string;
 
   @IsString()
-  description?: string;
+  description: string;
 }
