@@ -14,6 +14,9 @@ export class FileItem {
   @Prop()
   imageUrl: string;
 
+  @Prop()
+  fileKey: string;
+
   @Prop({ default: Date.now })
   createdAt: Date;
 }

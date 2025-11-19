@@ -1,17 +1,68 @@
-import { Injectable } from '@nestjs/common';
+import {
+  Injectable,
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, now } from 'mongoose';
+import { UTApi } from 'uploadthing/server';
 import { CreateFileDto } from './dto/create-file.dto';
 import { FileDoc, FileItem } from './schema/file.schema';
 
+interface MulterFile extends Express.Multer.File {
+  buffer: Buffer;
+  originalname: string;
+  mimetype: string;
+}
+
 @Injectable()
 export class FilesService {
+  private utapi = new UTApi();
+
   constructor(@InjectModel(FileItem.name) private fileModel: Model<FileDoc>) {}
 
-  create(createFileDto: CreateFileDto, imageUrl: string): Promise<FileItem> {
+  async create(
+    createFileDto: CreateFileDto,
+    file: Express.Multer.File,
+  ): Promise<FileItem> {
+    // Ensure file exists
+    if (!file) {
+      throw new InternalServerErrorException('File is required');
+    }
+
+    // Cast to our interface with known properties
+    const typedFile = file as MulterFile;
+
+    // Validate required properties
+    if (!typedFile.buffer || !typedFile.originalname || !typedFile.mimetype) {
+      throw new InternalServerErrorException('Invalid file data provided');
+    }
+
+    // Convert buffer to Uint8Array for File constructor
+    const fileArray = new Uint8Array(typedFile.buffer);
+
+    // Convert file to standard object for API
+    const fileObj = new File([fileArray], typedFile.originalname, {
+      type: typedFile.mimetype,
+    });
+
+    //upload to cloudinary
+    const response = await this.utapi.uploadFiles([fileObj]);
+
+    if (response[0].error) {
+      throw new InternalServerErrorException(
+        'Upload failed with : ' + response[0].error.message,
+      );
+    }
+
+    const { ufsUrl, key } = response[0].data;
+
+    //Save data in database
     const newDoc = new this.fileModel({
       ...createFileDto,
-      imageUrl: imageUrl,
+      imageUrl: ufsUrl,
+      fileKey: key,
+      createdAt: now(),
     });
     return newDoc.save();
   }
@@ -20,11 +71,20 @@ export class FilesService {
     return this.fileModel.find().exec();
   }
 
-  findOne(id: number): Promise<FileItem | null> {
+  findOne(id: string): Promise<FileItem | null> {
     return this.fileModel.findById(id).exec();
   }
 
-  remove(id: number) {
+  async remove(id: string) {
+    const obj = await this.fileModel.findById(id);
+    if (!obj) throw new NotFoundException('File not found');
+
+    // Delete file from uploadThing
+    if (obj.fileKey) {
+      await this.utapi.deleteFiles(obj.fileKey);
+    }
+
+    // Delete file data in database
     return this.fileModel.findByIdAndDelete(id).exec();
   }
 }
