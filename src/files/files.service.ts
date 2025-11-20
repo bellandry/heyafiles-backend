@@ -7,6 +7,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, now } from 'mongoose';
 import { UTApi } from 'uploadthing/server';
 import { CreateFileDto } from './dto/create-file.dto';
+import { FilesGateway } from './files.gateway';
 import { FileDoc, FileItem } from './schema/file.schema';
 
 interface MulterFile extends Express.Multer.File {
@@ -19,7 +20,10 @@ interface MulterFile extends Express.Multer.File {
 export class FilesService {
   private utapi = new UTApi();
 
-  constructor(@InjectModel(FileItem.name) private fileModel: Model<FileDoc>) {}
+  constructor(
+    @InjectModel(FileItem.name) private fileModel: Model<FileDoc>,
+    private filesGateway: FilesGateway,
+  ) {}
 
   async create(
     createFileDto: CreateFileDto,
@@ -46,7 +50,7 @@ export class FilesService {
       type: typedFile.mimetype,
     });
 
-    //upload to cloudinary
+    //upload to uploadthing
     const response = await this.utapi.uploadFiles([fileObj]);
 
     if (response[0].error) {
@@ -64,7 +68,11 @@ export class FilesService {
       fileKey: key,
       createdAt: now(),
     });
-    return newDoc.save();
+    const savedDoc = await newDoc.save();
+
+    // Send realtime notification
+    this.filesGateway.notifyFileAdded(savedDoc);
+    return savedDoc;
   }
 
   findAll(): Promise<FileItem[]> {
@@ -85,6 +93,11 @@ export class FilesService {
     }
 
     // Delete file data in database
-    return this.fileModel.findByIdAndDelete(id).exec();
+    const result = this.fileModel.findByIdAndDelete(id).exec();
+
+    // Send realtime notification
+    this.filesGateway.notifyFileDeleted(id);
+
+    return result;
   }
 }
