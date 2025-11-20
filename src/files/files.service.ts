@@ -76,7 +76,7 @@ export class FilesService {
   }
 
   findAll(): Promise<FileItem[]> {
-    return this.fileModel.find().exec();
+    return this.fileModel.find().sort({ createdAt: -1 }).exec();
   }
 
   findOne(id: string): Promise<FileItem | null> {
