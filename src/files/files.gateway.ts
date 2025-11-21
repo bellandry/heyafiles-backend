@@ -1,5 +1,6 @@
 import { WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import { Server } from 'socket.io';
+import { FileItem } from './schema/file.schema';
 
 @WebSocketGateway({
   cors: {
@@ -11,7 +12,7 @@ export class FilesGateway {
   server: Server;
 
   // Notify for new file
-  notifyFileAdded(file: any) {
+  notifyFileAdded(file: FileItem) {
     this.server.emit('file_added', file);
   }
 
